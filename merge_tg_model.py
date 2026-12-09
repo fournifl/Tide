@@ -30,7 +30,29 @@ def compute_time_shift(overlap):
     return res
 
 
-def shift_model_df(df_model, lag_h, col="zos"):
+def correct_model_overlap_from_time_shift(overlap, res):
+
+    lag_min = res.x * 60          # from the optimizer, in minutes (positive = model late)
+
+    s = overlap["model"].dropna()    # hourly UTC series, tz-aware index
+    t = (s.index - s.index[0]).total_seconds().values / 3600   # hours since start
+    cs = CubicSpline(t, s.values)
+
+    # Target times: the gauge timestamps (or any regular grid you want)
+    target = overlap.index
+    tt = (target - s.index[0]).total_seconds().values / 3600
+
+    # Evaluate the model at t + lag, only inside the model's time range
+    tq = tt + lag_min / 60
+    ok = (tq >= t[0]) & (tq <= t[-1])
+
+    model_shifted = pd.Series(np.where(ok, cs(np.clip(tq, t[0], t[-1])), np.nan),
+                              index=target, name="model_shifted")
+
+    return model_shifted
+
+
+def correct_model_from_time_shift(df_model, lag_h, col="zos"):
     """
     Shift the model by lag_h hours (positive = model was late, so we pull it back)
     and return a copy of df_model with a new column f"{col}_shifted" on the same timestamps.
@@ -66,6 +88,7 @@ df_model['time'] = pd.to_datetime(df_model['time']).dt.tz_localize("UTC")
 # keep only the overlap
 a = df_tg.set_index("time")["value"]
 b = df_model.set_index("time")["zos"]
+
 overlap = pd.concat([a.rename("tg"), b.rename("model")], axis=1, join="inner")
 
 # vertical delta
@@ -76,13 +99,16 @@ delta_model_tg = mean_model - mean_tg
 # compute time shift
 res = compute_time_shift(overlap)
 
-# apply time shift to model
-# model_shifted = correct_model_from_time_shift(overlap, res)
-df_model_shifted = shift_model_df(df_model, res.x)
+# apply time shift to model on overlaps (just to compute then statstics of diff)
+model_shifted = correct_model_overlap_from_time_shift(overlap, res)
+d = (model_shifted - overlap["tg"]).dropna()
+print('sanity check \n', np.sqrt(((d - d.mean())**2).mean()))   # should be close to res.fun
+
+# apply time shift to model (this is the one used then by the merging og tg and model water level)
+df_model_shifted = correct_model_from_time_shift(df_model, res.x)
 
 # apply vertical correction to model
 df_model_shifted["zos_shifted"] -= delta_model_tg
-
 
 # merge data: take tide gauge data if available, model otherwise
 g = df_tg.set_index("time")["value"].rename("tg")                 # already in ZH, UTC
@@ -94,13 +120,13 @@ print(merged["source"].value_counts())
 
 # save to csv
 merged.to_csv("caparica_merge_tg_model_details.csv")
-# import pdb
-# pdb.set_trace()
+
 # rename column merge, and time index
 merged = merged.rename(columns={
     "merge": "value",
 })
 merged = merged.rename_axis("date")
+merged.index = merged.index.tz_localize(None)   
 merged.to_csv("caparica_merge_tg_model.csv", columns=['value'])
 
 
