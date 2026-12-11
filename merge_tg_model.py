@@ -1,5 +1,6 @@
 import pandas as pd
 import numpy as np
+from datetime import datetime
 import matplotlib.pyplot as plt
 from scipy.interpolate import CubicSpline
 from datetime import timedelta
@@ -131,14 +132,27 @@ merged.to_csv("caparica_merge_tg_model.csv", columns=['value'])
 
 
 
-fig, ax = plt.subplots(2, 1, sharex=True)
+fig, ax = plt.subplots(2, 1, figsize=(22, 10))
 ax[0].plot(df_tg['time'], df_tg['value'], 'c', label='tg', linewidth=2.5)
 ax[0].plot(df_model['time'], df_model['zos'] - delta_model_tg, 'b', label='model')
 # ax[0].plot(df_model['time'] - timedelta(res.x /24), df_model['zos'] - delta_model_tg, 'b--', label='model phase t corrected', linewidth=1)
 # ax[0].plot(model_shifted.index, model_shifted, 'm', label='scvfdc')
 ax[0].plot(df_model_shifted["time"], df_model_shifted["zos_shifted"], "b--", label="model shifted")
-ax[0].plot(merged.index, merged["value"], "m-.", label="merge")
+# ax.plot(merged.index, merged["value"], "m-.", label="merge")
+ax[0].set_ylabel('Sea level relative to ZH (m)')
 ax[0].legend()
+ax[0].grid(True)
+ax[0].set_title("Water level from Caparica's tide gauge and from the CMEMS product 'Atlantic-Iberian Biscay Irish- Ocean Physics Analysis and Forecast'")
+
+ax[1].plot(df_tg['time'], df_tg['value'], 'c', label='tg', linewidth=2.5)
+ax[1].plot(df_model['time'], df_model['zos'] - delta_model_tg, 'b', label='model')
+ax[1].plot(df_model_shifted["time"], df_model_shifted["zos_shifted"], "b--", label="model shifted")
+ax[1].set_ylabel('Sea level relative to ZH (m)')
+ax[1].set_title("Zoom between 2026/03/19 anf 2026/03/21")
+ax[1].set_xlim([datetime(2026, 3, 19), datetime(2026, 3, 21)])
+ax[1].legend()
 ax[1].grid(True)
+
+
 
 plt.show()
